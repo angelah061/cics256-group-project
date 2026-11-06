@@ -1,10 +1,8 @@
 # CICS 256 Group Project
 
+Website link: https://sites.google.com/d/1fA5ZIhUzEdcZzkpGbuQVeFwnGa2PZEYJ/p/1BR89c-b04SNDUCn07V9MwENry5f-9QHB/edit
+
 Timeline and Important Deadline
-
-Week 1: 10/29 – 11/04 Working on idea proposal presentation
-
-11/04 23:00 Proposal Slides Due
 
 Week 2: 11/05 – 11/15 Start working on project & project website
 - Draft out general structure of the game → coding + physical 

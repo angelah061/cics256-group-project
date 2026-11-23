@@ -5,17 +5,28 @@ import be.tarsos.dsp.pitch.*;
 
 Serial port;
 AudioDispatcher dispatcher;
+final int PIN = 32;
 
 String cNote = "Listening..."; //display the note on screen
 char note = '0'; //send note to arduino
 final String serialName = "COM3"; //Change it to match your port name
-final int BAUD_RATE = 9600;
+final int BAUD_RATE = 115200;
+final float MID_C_HZ = 261.6255653;
 
 String[] Mnotes = 
 {
-    "Do (C)", "Do# (C#)", "Re (D)", "Re# (D#)", 
-    "Mi (E)", "Fa (F)", "Fa# (F#)", "Sol (G)", 
-    "Sol# (G#)", "La (A)", "La# (A#)", "Ti (B)"
+    "Col 0 (E3)", "Col 1", "Col 2 (F#3)", "Col 3",
+    "Col 4 (G#3)", "Col 5", "Col 6 (A#3)", "Col 7",
+    "Col 8 (C4)", "Col 9", "Col 10 (D4)", "Col 11",
+    "Col 12 (E4)", "Col 13", "Col 14 (F#4)", "Col 15"
+};
+
+char[] noteCodes = 
+{
+    '0', '1', '2', '3', 
+    '4', '5', '6', '7', 
+    '8', '9', 'A', 'B',
+    'C', 'D', 'E', 'F'
 };
 
 void setup() {
@@ -49,44 +60,21 @@ void setup() {
 }
 
 void processPitch(float hz) {
+    //calculating the frequency or the note
     if (hz > 0) {
-        //calculating the frequency or the note
-        int midNote = round(69 + 12 * (log(hz / 440.0) / log(2)));
-        //finding the note ignore low and high of the same note -> low C == high C == C
-        int ntIdx = midNote % 12;
-        if (ntIdx < 0) ntIdx += 12;
+        //using standard C4 which is 80, 5 octaves up with 16 notes/octave
+        int midNote = round(80 + 16 * (log(hz / MID_C_HZ) / log(2)));
+        //map the index to the matrix 
+        //constrain take care of oob error 
+        //--> too low/too high will be limited to 0 or 15
+        int ntIdx = constrain(midNote - 72, 0, 15);
+        //what it display on screen
         cNote = Mnotes[ntIdx] + "\n" + nf(hz, 0, 1) + " Hz";
-        switch (ntIdx) {
-            case 0:
-                note = '1'; //Do / C
-                break;
-            case 2:
-                note = '2'; //Re / D
-                break;
-            case 4:
-                note = '3'; //Mi / E
-                break;
-            case 5:
-                note = '4'; //Fa / F
-                break;
-            case 7: 
-                note = '5'; //Sol / G
-                break;
-            case 9:
-                note = '6'; //La / A
-                break;
-            case 11:
-                note = '7'; //Ti / B
-                break;
-            default:
-                note = '0';
-                break;
-        }
-    } else {
-        cNote = "Listening...";
-        note = '0';
+        //set the corresponding I
+        note = noteCodes[ntIdx];
+        //only sent data when notes are detected
+        port.write(note);
     }
-    port.write(note);
 }
 
 void draw() {

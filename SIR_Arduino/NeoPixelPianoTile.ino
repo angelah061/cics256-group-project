@@ -1,21 +1,26 @@
-const int ledPin = 2;
-int soundLv = 0; //store the incoming volume from laptop
-const int t = 50; //Adjust sensitivity (0 to 100)
+#define LED 2
+
+int center = 8;
 
 void setup() {
     Serial.begin(115200);
-    Serial.setTimeout(10);
-    pinMode(ledPin, OUTPUT);
+    pinMode(LED, OUTPUT);
 }
 
 void loop() {
     if (Serial.available() > 0) {
-        soundLv = Serial.parseInt();
-        if (soundLv > t) {
-            digitalWrite(ledPin, HIGH);
+        //read the data from processing
+        char incomeNote = Serial.read();
+        //calculate the index of the note 0...15 or finding the note in matrix
+        if (incomeNote >= '0' && incomeNote <= '9') {
+            center = incomeNote - '0';
+            digitalWrite(LED, HIGH);
         }
-        else {
-            digitalWrite(ledPin, LOW);
+        else if (incomeNote >= 'A' && incomeNote <= 'F') {
+            center = incomeNote - 'A' + 10;
+            digitalWrite(LED, LOW);
         }
+        //limit the middle note to 2...13 so that all 5 block can be show in matrix
+        center = constrain(center, 2, 13);
     }
 }

@@ -1,5 +1,7 @@
 #include <Arduino.h>
+#include <Adafruit_NeoPixel.h>
 
+#define NEOP 25
 #define MIC 32
 #define SAMPLE_RATE 16000
 #define BUF 512 //YIN will need two full cycle so 256 * 2
@@ -7,15 +9,29 @@
 #define NOISE 60 //Higher --> block more background noise and louder 
                 //Lower --> let more noise go through and softer singing
 
+Adafruit_NeoPixel pixel = Adafruit_NeoPixel(256, NEOP, NEO_GRB+NEO_KHZ800);
+
 const float MID_C = 261.625565;
 float audioBuffer[BUF];
 float yinBuf[BUF / 2];
 
-int center = 8;
+const int BAR_SPEED = 125;
+const signed char BASE_LEVEL[] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 7, 7, 7, 7, 7, -1, -1, -1, -1, -1, 10, 10, 10, 10, 10, 10, -1, -1, -1, -1, -1, 8, 9, 10}; //Array stores the data that makes up a level. Array index = row, int value = column
+const int LEVEL_SIZE = 40;
 
-void setup() {
+int level_index = 0; //Which index in the level array is the bottom most pixel
+int score = 0;
+int bar_position = 0;
+bool update_display = false; //Set to true whenever the anything that would change the display is updated to avoid sending unnecessary information
+int intervalthing = 0;
+unsigned long lastShiftTime = 0;
+
+ void setup() {
     Serial.begin(115200);
-}
+    pixel.begin();
+    pixel.setBrightness(32);
+    bar_position = 7;
+ }
 
 bool captureAudio() {
     //SIM = Sampling Interval Micros
@@ -98,27 +114,95 @@ float getPitchYIN() {
     return (float)SAMPLE_RATE / tEstF;
 }
 
-void loop() {
-    float hz = -1.0;
+void updateBarPosition() {
     //quiet room do nothing 
     if (captureAudio()) {
-        hz = getPitchYIN();
+        float hz = getPitchYIN();
         //check if it is within range, no --> no pitch/noise
         if (hz > 70.0 && hz < 1200.0) {
             int step = round(80 + 16 * (log(hz / MID_C) / log(2.0)));
-            center = constrain(step - 72, 2, 13);
-            
-            //testing use make sure the hz and center work correctly
-            Serial.print("The hz in if statement: ");
-            Serial.print(hz, 1);
-            Serial.print(" -> Matrix Center Col (if): ");
-            Serial.println(center);
+            int newCenter = constrain(step - 72, 2, 13);
+
+            if (newCenter != bar_position) {
+                bar_position = newCenter;
+                update_display = true;
+            }
         }
     }
+}
 
-    //testing use make sure the hz and center work correctly
-    Serial.print("The hz: ");
-    Serial.print(hz, 1);
-    Serial.print(" -> Matrix Center Col: ");
-    Serial.println(center);
+ void loop() {
+    //Read the mic, run YIN, and update the center (bar)
+    updateBarPosition();
+
+    //Change the code to match with the 32ms audio capture
+    //512 samples * 62 microsecond = 32 millisecond
+    if (millis() - lastShiftTime >= BAR_SPEED){
+        lastShiftTime = millis();
+        shiftDown();
+        intervalthing++;
+        update_display = true;
+    }
+
+    //Update the display if needed
+    if (update_display){
+        displayUpdate();
+        update_display = false;
+    }
+ }
+
+void shiftDown() {
+    //Shifts the entire level down one space
+    level_index = (level_index + 1) % LEVEL_SIZE;
+    update_display = true;
+    int col = (int)BASE_LEVEL[(level_index + 1) % LEVEL_SIZE];
+    if (col != -1){
+        //Gives points if the bar is hitting the note as it goes down, more points the closer to the center you get
+        switch (abs(bar_position - col))
+        {
+        case 0:
+            score += 2;
+        case 1:
+            score++;
+        case 2:
+            score++;
+            break;
+        }
+    }
+}
+
+void displayUpdate(){
+    update_display = false;
+    pixel.clear();
+    displayLevel();
+    displayBar();
+    // displayTest();
+    pixel.show();
+}
+
+void displayLevel(){
+    for (int i = 0; i < 16; i++){
+        if (BASE_LEVEL[(level_index + i) % LEVEL_SIZE] != -1){
+            if (i % 2 == 0){
+                pixel.setPixelColor((16 * i) + ((int) BASE_LEVEL[(level_index + i) % LEVEL_SIZE]), pixel.Color(0, 0, 255));
+            }
+            else{
+                pixel.setPixelColor((16 * i) + 15 - ((int) BASE_LEVEL[(level_index + i) % LEVEL_SIZE]), pixel.Color(0, 0, 255));
+            }
+        }
+    }
+}
+
+void displayBar(){
+    for (int i = -2; i < 3; i++){
+        pixel.setPixelColor(bar_position + i, pixel.Color(255, 0, 0));
+    }
+}
+
+void displayTest(){
+    pixel.setPixelColor(intervalthing % 256, pixel.Color(255, 0, 255));
+    pixel.setPixelColor((intervalthing + 1) % 256, pixel.Color(255, 0, 255));
+    pixel.setPixelColor((intervalthing + 2) % 256, pixel.Color(255, 0, 255));
+    pixel.setPixelColor((intervalthing + 3) % 256, pixel.Color(255, 0, 255));
+    pixel.setPixelColor((intervalthing + 4) % 256, pixel.Color(255, 0, 255));
 }

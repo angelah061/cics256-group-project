@@ -5,13 +5,13 @@ Adafruit_NeoPixel pixel = Adafruit_NeoPixel(256, NEOP, NEO_GRB+NEO_KHZ800);
 const int BAR_SPEED = 125;
 const signed char BASE_LEVEL[] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 7, 7, 7, 7, 7, -1, -1, -1, -1, -1, 10, 10, 10, 10, 10, 10, -1, -1, -1, -1, -1, 8, 9, 10}; //Array stores the data that makes up a level. Array index = row, int value = column
 const int LEVEL_SIZE = 40;
+const int MAX_SCORE = 400;
 
 int level_index = 0; //Which index in the level array is the bottom most pixel
 int score = 0;
 int bar_position = 0;
 bool update_display = false; //Set to true whenever the anything that would change the display is updated to avoid sending unnecessary information
-
-int intervalthing = 0;
+bool start = false;
 
 void setup() {
     pixel.begin();
@@ -23,14 +23,20 @@ void setup() {
 void loop() {
     updateBarPosition();
     //When BAR_SPEED milliseconds have passed the blocks all move down one space
-    if (millis() % BAR_SPEED == 0){
+    if (millis() % BAR_SPEED == 0 && (level_index % LEVEL_SIZE != 0 || start == true)){
+        start = false;
         shiftDown();
-        intervalthing++;
     }
     //Update the display if needed
     if (update_display){
         displayUpdate();
     }
+}
+
+void startGame() {
+    start = true;
+    score = 0;
+    level_index = 0;
 }
 
 
@@ -63,8 +69,13 @@ void displayUpdate(){
     pixel.clear();
     displayLevel();
     displayBar();
-    //displayTest();
     pixel.show();
+}
+
+void displayScore(){
+    for (int i = 0; i < (score * 16) / MAX_SCORE && i < 16; i++){
+        pixel.setPixelColor(255 - i, pixel.Color(255, 248, 2));
+    }
 }
 
 void displayLevel(){
@@ -84,12 +95,4 @@ void displayBar(){
     for (int i = -2; i < 3; i++){
         pixel.setPixelColor(bar_position + i, pixel.Color(255, 0, 0));
     }
-}
-
-void displayTest(){
-    pixel.setPixelColor(intervalthing % 256, pixel.Color(255, 0, 255));
-    pixel.setPixelColor((intervalthing + 1) % 256, pixel.Color(255, 0, 255));
-    pixel.setPixelColor((intervalthing + 2) % 256, pixel.Color(255, 0, 255));
-    pixel.setPixelColor((intervalthing + 3) % 256, pixel.Color(255, 0, 255));
-    pixel.setPixelColor((intervalthing + 4) % 256, pixel.Color(255, 0, 255));
 }

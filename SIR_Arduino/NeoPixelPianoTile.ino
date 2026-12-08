@@ -18,11 +18,13 @@ float yinBuf[BUF / 2];
 const int BAR_SPEED = 125;
 const signed char BASE_LEVEL[] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 7, 7, 7, 7, 7, -1, -1, -1, -1, -1, 10, 10, 10, 10, 10, 10, -1, -1, -1, -1, -1, 8, 9, 10}; //Array stores the data that makes up a level. Array index = row, int value = column
 const int LEVEL_SIZE = 40;
+const int MAX_SCORE = 42;
 
 int level_index = 0; //Which index in the level array is the bottom most pixel
 int score = 0;
 int bar_position = 0;
 bool update_display = false; //Set to true whenever the anything that would change the display is updated to avoid sending unnecessary information
+bool start = false;
 int intervalthing = 0;
 unsigned long lastShiftTime = 0;
 
@@ -114,6 +116,12 @@ float getPitchYIN() {
     return (float)SAMPLE_RATE / tEstF;
 }
 
+void startGame() {
+    start = true;
+    score = 0;
+    level_index = 0;
+}
+
 void updateBarPosition() {
     //quiet room do nothing 
     if (captureAudio()) {
@@ -137,7 +145,8 @@ void updateBarPosition() {
 
     //Change the code to match with the 32ms audio capture
     //512 samples * 62 microsecond = 32 millisecond
-    if (millis() - lastShiftTime >= BAR_SPEED){
+    if (millis() - lastShiftTime >= BAR_SPEED && (level_index % LEVEL_SIZE != 0 || start == true)){
+        start = false;
         lastShiftTime = millis();
         shiftDown();
         intervalthing++;
@@ -149,6 +158,8 @@ void updateBarPosition() {
         displayUpdate();
         update_display = false;
     }
+
+    if (level_index % LEVEL_SIZE == 0 && start == false) startGame();
  }
 
 void shiftDown() {
@@ -174,11 +185,19 @@ void shiftDown() {
 void displayUpdate(){
     update_display = false;
     pixel.clear();
+    displayScore();
     displayLevel();
     displayBar();
     // displayTest();
     pixel.show();
 }
+
+void displayScore(){
+    for (int i = 0; i < (score * 16) / MAX_SCORE && i < 16; i++){
+        pixel.setPixelColor(255 - i, pixel.Color(255, 248, 2));
+    }
+}
+
 
 void displayLevel(){
     for (int i = 0; i < 16; i++){

@@ -1,13 +1,16 @@
 #include <Arduino.h>
 #include <Adafruit_NeoPixel.h>
 
-#define NEOP 25
+#define NEOP 4
 #define MIC 32
+#define BUTTON 0
 #define SAMPLE_RATE 16000
 #define BUF 512 //YIN will need two full cycle so 256 * 2
 #define YIN 0.15 //YIN threshold for soundwave
 #define NOISE 60 //Higher --> block more background noise and louder 
                 //Lower --> let more noise go through and softer singing
+
+
 
 Adafruit_NeoPixel pixel = Adafruit_NeoPixel(256, NEOP, NEO_GRB+NEO_KHZ800);
 
@@ -16,24 +19,25 @@ float audioBuffer[BUF];
 float yinBuf[BUF / 2];
 
 const int BAR_SPEED = 125;
-const signed char BASE_LEVEL[] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 7, 7, 7, 7, 7, -1, -1, -1, -1, -1, 10, 10, 10, 10, 10, 10, -1, -1, -1, -1, -1, 8, 9, 10}; //Array stores the data that makes up a level. Array index = row, int value = column
-const int LEVEL_SIZE = 40;
-const int MAX_SCORE = 42;
+const signed char BASE_LEVEL[] = {-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,10,10,10,-1,-1,-1,-1,-1,-1,5,5,5,-1,-1,-1,-1,-1,-1,13,13,13,13,13,13,13,13,13,-1,-1,-1,-1,11,11,11,11,-1,-1,-1,-1,3,3,3,3,-1,-1,-1,-1,-1,-1,12,12,12,12,12,12,12,12,12,-1,-1,8,8,8,-1,-1,14,14,14,-1,-1,-1,-1,-1,-1,12,12,12,11,11,10,9,9,8,8,8,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,7,7,7,6,5,4,3,3,3,-1,-1,-1,-1,-1,-1,3,3,3,4,5,6,7,8,9,10,-1,-1,-1,14,14,14,-1,-1,-1,-1,-1,-1,10,9,8,7,6,5,-1,-1,-1,-1,-1,-1,8,9,10,11,12,-1,-1,14,13,12,11,10,-1,-1,-1,-1,4,4,4,4,4,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,10,10,10,9,9,9,8,8,8,7,7,7,6,6,6,-1,-1,-1,4,5,6,7,8,-1,-1,-1,-1,-1,-1,-1,-1,2,2,2,3,3,3,4,4,4,5,5,5,6,6,6,-1,-1,-1,9,10,11,12,13,-1,-1,-1,-1,1,1,2,2,3,3,4,4,-1,-1,7,7,8,8,9,9,10,10,-1,-1,-1,-1,13,13,13,13,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,3,3,3,3,-1,8,8,-1,-1,-1,5,5,5,5,-1,10,10,-1,-1,-1,-1,-1,-1,8,8,8,8,-1,3,3,-1,-1,-1,-1,12,12,12,-1,7,7,7,-1,13,13,13,-1,8,8,8,-1,3,3,3,-1,-1,-1,-1,-1,-1,7,-1,10,-1,-1,8,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,0,0,0,0,0,0,-1,-1,15,15,15,15,15,15,-1,-1,-1,-1,-1,-1,13,12,11,10,9,-1,-1,-1,3,3,3,-1,-1,-1,-1,-1,8,8,8,8,8,10,12,14,14,14,14,14,-1,-1,-1,-1,-1,-1,11,11,11,11,11,9,7,5,3,1,1,1,1,1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,2,2,3,4,5,6,8,10,11,12,12,12,11,10,9,9,10,11,11,10,9,8,6,4,2,2};
+const int LEVEL_SIZE = 490;
+const int MAX_SCORE = 780;
+const unsigned long DEBOUNCETIME = 1000;
 
 int level_index = 0; //Which index in the level array is the bottom most pixel
 int score = 0;
 int bar_position = 0;
 bool update_display = false; //Set to true whenever the anything that would change the display is updated to avoid sending unnecessary information
 bool start = false;
-int intervalthing = 0;
 unsigned long lastShiftTime = 0;
+unsigned long debounce = 0;
 
- void setup() {
+void setup() {
     Serial.begin(115200);
     pixel.begin();
     pixel.setBrightness(32);
     bar_position = 7;
- }
+}
 
 bool captureAudio() {
     //SIM = Sampling Interval Micros
@@ -116,12 +120,6 @@ float getPitchYIN() {
     return (float)SAMPLE_RATE / tEstF;
 }
 
-void startGame() {
-    start = true;
-    score = 0;
-    level_index = 0;
-}
-
 void updateBarPosition() {
     //quiet room do nothing 
     if (captureAudio()) {
@@ -129,7 +127,7 @@ void updateBarPosition() {
         //check if it is within range, no --> no pitch/noise
         if (hz > 70.0 && hz < 1200.0) {
             int step = round(80 + 16 * (log(hz / MID_C) / log(2.0)));
-            int newCenter = constrain(step - 72, 2, 13);
+            int newCenter = constrain(step - 72, 0, 15);
 
             if (newCenter != bar_position) {
                 bar_position = newCenter;
@@ -149,7 +147,6 @@ void updateBarPosition() {
         start = false;
         lastShiftTime = millis();
         shiftDown();
-        intervalthing++;
         update_display = true;
     }
 
@@ -159,8 +156,18 @@ void updateBarPosition() {
         update_display = false;
     }
 
-    if (level_index % LEVEL_SIZE == 0 && start == false) startGame();
+    if (level_index % LEVEL_SIZE == 0 && start == false && digitalRead(BUTTON) == LOW && debounce  <= millis()){
+        debounce = millis() + DEBOUNCETIME;
+        startGame();
+    }
  }
+
+void startGame() {
+    start = true;
+    score = 0;
+    level_index = 0;
+}
+
 
 void shiftDown() {
     //Shifts the entire level down one space
@@ -172,7 +179,7 @@ void shiftDown() {
         switch (abs(bar_position - col))
         {
         case 0:
-            score += 2;
+            score++;
         case 1:
             score++;
         case 2:
@@ -188,16 +195,14 @@ void displayUpdate(){
     displayScore();
     displayLevel();
     displayBar();
-    // displayTest();
     pixel.show();
 }
 
 void displayScore(){
     for (int i = 0; i < (score * 16) / MAX_SCORE && i < 16; i++){
-        pixel.setPixelColor(255 - i, pixel.Color(255, 248, 2));
+        pixel.setPixelColor(255 - i, pixel.Color(192, 192, 192));
     }
 }
-
 
 void displayLevel(){
     for (int i = 0; i < 16; i++){
@@ -214,14 +219,8 @@ void displayLevel(){
 
 void displayBar(){
     for (int i = -2; i < 3; i++){
-        pixel.setPixelColor(bar_position + i, pixel.Color(255, 0, 0));
+        if (bar_position + i < 16){
+            pixel.setPixelColor(bar_position + i, pixel.Color(255, 0, 0));
+        }
     }
-}
-
-void displayTest(){
-    pixel.setPixelColor(intervalthing % 256, pixel.Color(255, 0, 255));
-    pixel.setPixelColor((intervalthing + 1) % 256, pixel.Color(255, 0, 255));
-    pixel.setPixelColor((intervalthing + 2) % 256, pixel.Color(255, 0, 255));
-    pixel.setPixelColor((intervalthing + 3) % 256, pixel.Color(255, 0, 255));
-    pixel.setPixelColor((intervalthing + 4) % 256, pixel.Color(255, 0, 255));
 }
